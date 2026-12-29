@@ -733,6 +733,17 @@ function sendUpdaterStatus(status) {
 
 function registerUpdaterIpc() {
     ipcMain.handle('openalpha:updater:status', () => updaterStatus)
+    ipcMain.handle('openalpha:updater:check', async () => {
+        if (!autoUpdaterRef) return false
+        try {
+            await autoUpdaterRef.checkForUpdates()
+            return true
+        } catch (err) {
+            // 只记错误类型/代码，避免把可能含路径或查询串的原始异常写进日志
+            logToFile(`[OpenAlpha] 手动检查更新失败: ${err?.code || err?.name || 'unknown'}`)
+            return false
+        }
+    })
     ipcMain.handle('openalpha:updater:install', () => {
         if (!autoUpdaterRef) return false
         try {
@@ -877,6 +888,10 @@ if (!gotLock) {
                 updaterStatus = { phase: 'downloading', version: info.version, percent: 0 }
                 sendUpdaterStatus(updaterStatus)
                 autoUpdater.downloadUpdate()
+            })
+            autoUpdater.on('update-not-available', (info) => {
+                updaterStatus = { phase: 'up-to-date', version: info?.version }
+                sendUpdaterStatus(updaterStatus)
             })
             autoUpdater.on('download-progress', (progress) => {
                 updaterStatus = {

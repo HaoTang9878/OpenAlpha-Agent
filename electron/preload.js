@@ -146,6 +146,7 @@ contextBridge.exposeInMainWorld('openalpha', {
             }
             return () => { updaterHandlers.delete(handler) }
         },
+        check: () => ipcRenderer.invoke('openalpha:updater:check'),
         install: () => ipcRenderer.invoke('openalpha:updater:install'),
     },
 })
