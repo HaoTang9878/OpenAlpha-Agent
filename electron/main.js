@@ -35,6 +35,10 @@ const {
 } = require('electron')
 const http = require('http')
 
+// Product name is changing, but keep the existing per-user directory so the
+// device credential, Electron session data, and window state survive upgrades.
+app.setPath('userData', path.join(app.getPath('appData'), 'OpenAlpha'))
+
 // ── 模式与云端配置 ──
 const DESKTOP_MODE = (process.env.OPENALPHA_DESKTOP_MODE || 'cloud').toLowerCase()
 const CLOUD_URL = (process.env.OPENALPHA_CLOUD_URL || 'https://openalpha.top')
@@ -171,19 +175,21 @@ function cloudPost(pathName, body) {
     })
 }
 
-/** safeStorage 加密保存凭证；不可用时降级明文（标记 warning） */
+/** 是否可以通过操作系统安全存储保护设备凭证。 */
+function hasSecureCredentialStorage() {
+    return Boolean(safeStorage && safeStorage.isEncryptionAvailable())
+}
+
+/** 设备 refreshToken 必须加密保存；安全存储不可用时拒绝登录，不写明文。 */
 function saveCredential(refreshToken) {
+    if (!hasSecureCredentialStorage()) {
+        throw new Error('系统安全存储不可用，未保存设备凭证')
+    }
     const dir = app.getPath('userData')
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true })
-    let payload
-    if (safeStorage && safeStorage.isEncryptionAvailable()) {
-        payload = {
-            encrypted: true,
-            token: safeStorage.encryptString(refreshToken).toString('base64'),
-        }
-    } else {
-        logToFile('[OpenAlpha] safeStorage 不可用，凭证降级明文存储(仅本机)')
-        payload = { encrypted: false, token: refreshToken }
+    const payload = {
+        encrypted: true,
+        token: safeStorage.encryptString(refreshToken).toString('base64'),
     }
     fs.writeFileSync(AUTH_FILE(), JSON.stringify(payload, null, 2))
 }
@@ -191,10 +197,8 @@ function saveCredential(refreshToken) {
 function loadCredential() {
     try {
         const raw = JSON.parse(fs.readFileSync(AUTH_FILE(), 'utf-8'))
-        if (raw.encrypted) {
-            return safeStorage.decryptString(Buffer.from(raw.token, 'base64'))
-        }
-        return raw.token
+        if (raw.encrypted !== true || typeof raw.token !== 'string') return null
+        return safeStorage.decryptString(Buffer.from(raw.token, 'base64'))
     } catch {
         return null
     }
@@ -344,7 +348,13 @@ function startDeviceAuthPolling(deviceCode, win) {
                     sendAuthError(win, '授权响应异常，请重试')
                     return
                 }
-                saveCredential(data.refreshToken)
+                try {
+                    saveCredential(data.refreshToken)
+                } catch (e) {
+                    logToFile(`[OpenAlpha-Agent] 无法安全保存设备凭证: ${e.message}`)
+                    sendAuthError(win, '无法安全保存设备凭证，请重试')
+                    return
+                }
                 await injectRefreshCookie(data.refreshToken)
                 latestAccessToken = data.accessToken || null
                 logToFile('[OpenAlpha] 浏览器授权完成，凭证已注入')
@@ -388,6 +398,12 @@ function startDeviceAuthPolling(deviceCode, win) {
  */
 async function startDeviceAuth(win) {
     try {
+        if (!hasSecureCredentialStorage()) {
+            const reason = '当前系统无法安全保存桌面登录凭证，请使用受支持的系统'
+            logToFile(`[OpenAlpha-Agent] ${reason}`)
+            sendAuthError(win, reason)
+            return { started: false, error: reason }
+        }
         const r = await cloudPost('/api/device/start', {
             deviceName: `${os.hostname() || 'Desktop'}`,
         })
@@ -464,7 +480,7 @@ function startPendingPoller() {
                 const tool = String(item.tool || item.toolName || '操作')
                 const notify = new Notification({
                     title: '⏳ AI 操作待确认',
-                    body: `${tool} 等待你确认，点击 OpenAlpha 查看`,
+                    body: `${tool} 等待你确认，点击 OpenAlpha-Agent 查看`,
                     icon: ICON_PATH,
                 })
                 notify.on('click', () => {
@@ -483,9 +499,9 @@ function startDesktopEnhancements() {
     try {
         if (!tray) {
             tray = new Tray(TRAY_ICON_PATH)
-            tray.setToolTip('OpenAlpha')
+            tray.setToolTip('OpenAlpha-Agent')
             const menu = Menu.buildFromTemplate([
-                { label: '打开 OpenAlpha', click: () => {
+                { label: '打开 OpenAlpha-Agent', click: () => {
                     const win = BrowserWindow.getAllWindows()[0]
                     if (win) { win.show(); win.focus() }
                 } },
@@ -674,7 +690,7 @@ function createSplashWindow() {
         center: true,
         show: true,
         backgroundColor: '#000000',
-        title: 'OpenAlpha',
+        title: 'OpenAlpha-Agent',
         webPreferences: {
             contextIsolation: true,
             nodeIntegration: false,
@@ -769,7 +785,7 @@ function createWindow() {
         minHeight: 720,
         show: false,
         backgroundColor: '#000000',
-        title: 'OpenAlpha',
+        title: 'OpenAlpha-Agent',
         ...(isWin ? {
             titleBarStyle: 'hidden',
             titleBarOverlay: {

@@ -1,8 +1,8 @@
 {
-    "name": "openalpha-desktop",
-    "productName": "OpenAlpha",
-    "version": "0.6.4",
-    "description": "OpenAlpha 桌面端——AI 交易助手（云端连接 · 桌面壁纸）",
+    "name": "openalpha-agent",
+    "productName": "OpenAlpha-Agent",
+    "version": "0.6.5",
+    "description": "OpenAlpha-Agent 桌面端——AI 交易助手（云端连接 · 桌面壁纸）",
     "main": "electron/main.js",
     "license": "AGPL-3.0-only",
     "author": "OpenAlpha Team",
@@ -20,7 +20,7 @@
     },
     "build": {
         "appId": "top.openalpha.desktop",
-        "productName": "OpenAlpha",
+        "productName": "OpenAlpha-Agent",
         "files": [
             "electron/**"
         ],
@@ -42,8 +42,8 @@
         "publish": {
             "provider": "github",
             "owner": "HaoTang9878",
-            "repo": "OpenAlpha-Desktop"
+            "repo": "OpenAlpha-Agent"
         },
-        "artifactName": "OpenAlpha-Setup-${version}.${ext}"
+        "artifactName": "OpenAlpha-Agent-Setup-${version}.${ext}"
     }
 }
